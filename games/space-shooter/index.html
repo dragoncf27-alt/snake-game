@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07060f">
+  <meta name="description" content="A retro neon Space Shooter. Hold off wave after wave of invaders with a mouse, keyboard or your finger.">
+  <title>Space Shooter | GTA Fadi</title>
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../css/game.css">
+</head>
+<body>
+  <a class="home-link" href="../../index.html">&lt; ARCADE</a>
+
+  <h1>SPACE SHOOTER</h1>
+
+  <div class="hud">
+    <div class="hud-score">SCORE<span id="score">0000</span></div>
+    <div class="hud-level">WAVE<span id="level">1</span></div>
+    <div class="hud-best">HIGH SCORE<span id="best">0000</span></div>
+  </div>
+
+  <main class="board">
+    <canvas id="game" aria-label="Space Shooter playing field"></canvas>
+    <div class="overlay" id="overlay" aria-live="polite">
+      <h2 id="title">READY?</h2>
+      <p id="message"></p>
+      <p class="prompt">
+        <span class="key-help">PRESS SPACE</span>
+        <span class="touch-help">TAP TO PLAY</span>
+      </p>
+    </div>
+  </main>
+
+  <div class="controls">
+    <button id="pause" type="button" disabled>PAUSE</button>
+    <button id="sound" type="button">SOUND: ON</button>
+  </div>
+
+  <p class="help">
+    <span class="key-help">MOUSE OR ARROWS: MOVE<br>SPACE: PAUSE &nbsp; M: SOUND</span>
+    <span class="touch-help">DRAG TO MOVE<br>YOUR SHIP FIRES BY ITSELF</span>
+  </p>
+
+  <script src="../../js/game.js"></script>
+  <script>
+  Arcade.start({
+    width: 360,
+    height: 480,
+    storageKey: "gta-fadi-space-shooter-high-score",
+    intro: "STOP THE INVADERS",
+
+    create(game) {
+      "use strict";
+      const { width, height } = game;
+      const { clamp } = Arcade;
+
+      const LIVES = 3;
+      const PIXEL = 3;                  // size of one sprite pixel
+      const SHIP = { width: 33, height: 24, y: 430, keySpeed: 300 };
+      const FOE = { width: 27, height: 21, columns: 7, stepX: 40, stepY: 32, drop: 14 };
+      const FIRE_EVERY = .34;           // seconds between your shots
+      const SHOT_SPEED = 460;
+      const SAFE_TIME = 1.6;            // seconds you can't be hit after losing a life
+
+      // "x" is a lit pixel.
+      const SHIP_ART = [
+        ".....x.....",
+        "....xxx....",
+        "....xxx....",
+        ".x.xxxxx.x.",
+        ".xxxxxxxxx.",
+        "xxxxxxxxxxx",
+        "xxx.xxx.xxx",
+        "x.........x",
+      ];
+      // Each invader has a body and two leg positions that take turns.
+      const FOE_ART = [
+        { color: "#ff2bd6", legs: ["..x...x..", ".x.....x."],
+          body: ["..x...x..", "...x.x...", "..xxxxx..", ".xx.x.xx.", "xxxxxxxxx", "x.xxxxx.x"] },
+        { color: "#ffe600", legs: [".x.....x.", "..x...x.."],
+          body: ["...xxx...", ".xxxxxxx.", "xx.xxx.xx", "xxxxxxxxx", "..xx.xx..", ".x.x.x.x."] },
+        { color: "#39ff14", legs: ["x.......x", "..x...x.."],
+          body: ["....x....", "...xxx...", "..xxxxx..", ".x.xxx.x.", ".xxxxxxx.", "..x.x.x.."] },
+      ];
+
+      const drawShip = Arcade.pixelSprite(SHIP_ART, PIXEL, "#00f0ff");
+      const drawSpare = Arcade.pixelSprite(SHIP_ART, 1, "#00f0ff");
+      const frames = (art, color) => art.legs.map((legs) => Arcade.pixelSprite([...art.body, legs], PIXEL, color));
+      const drawFoe = FOE_ART.map((art) => frames(art, art.color));
+      const drawArmored = FOE_ART.map((art) => frames(art, "#ffffff"));
+
+      const stars = Array.from({ length: 50 }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        speed: 8 + Math.random() * 30,
+      }));
+
+      let shipX, lives, wave, foes, foeCount, march, shots, bombs, sparks;
+      let fireTimer, bombTimer, safeTimer, bannerTimer;
+
+      function reset() {
+        shipX = (width - SHIP.width) / 2;
+        lives = LIVES;
+        wave = 1;
+        safeTimer = 0;
+        sparks = [];
+        spawnWave();
+      }
+
+      function spawnWave() {
+        game.setLevel(wave);
+        const rows = Math.min(3 + Math.floor((wave - 1) / 2), 5);
+        const left = (width - ((FOE.columns - 1) * FOE.stepX + FOE.width)) / 2;
+        const top = 40 + Math.min(wave - 1, 4) * 10;   // later waves start lower
+        foes = [];
+        for (let row = 0; row < rows; row++) {
+          for (let column = 0; column < FOE.columns; column++) {
+            foes.push({
+              x: left + column * FOE.stepX,
+              y: top + row * FOE.stepY,
+              column,
+              kind: row % FOE_ART.length,
+              hits: wave >= 3 && row === 0 ? 2 : 1,    // armored front line from wave 3
+              points: (rows - row) * 10,               // higher rows are worth more
+            });
+          }
+        }
+        foeCount = foes.length;
+        march = 1;            // 1 = moving right, -1 = moving left
+        shots = [];
+        bombs = [];
+        fireTimer = 0;
+        bombTimer = 1.2;
+        bannerTimer = 1.5;    // a short breather that shows the wave number
+      }
+
+      function moveShip(x) {
+        shipX = clamp(x, 0, width - SHIP.width);
+      }
+
+      const overlap = (a, x, y, w, h) => a.x < x + w && a.x + a.width > x && a.y < y + h && a.y + a.height > y;
+
+      function explode(x, y, color) {
+        for (let i = 0; i < 12; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 30 + Math.random() * 90;
+          sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: .45, color });
+        }
+        game.sound("explode");
+      }
+
+      function loseLife() {
+        lives -= 1;
+        explode(shipX + SHIP.width / 2, SHIP.y + SHIP.height / 2, "#00f0ff");
+        if (lives === 0) {
+          game.end(false);
+          return;
+        }
+        game.sound("lose");
+        safeTimer = SAFE_TIME;
+        bombs = [];
+      }
+
+      function moveFoes(seconds) {
+        // The fewer invaders are left, the faster they march.
+        const speed = (20 + wave * 6) * (1 + 1.8 * (1 - foes.length / foeCount));
+        const step = march * speed * seconds;
+        const atEdge = foes.some((f) => f.x + step < 4 || f.x + step > width - FOE.width - 4);
+        if (atEdge) {
+          march *= -1;
+          for (const foe of foes) foe.y += FOE.drop;
+        } else {
+          for (const foe of foes) foe.x += step;
+        }
+      }
+
+      // The lowest invader in a random column drops a bomb.
+      function dropBomb(seconds) {
+        bombTimer -= seconds;
+        if (bombTimer > 0) return;
+        bombTimer = Math.max(.4, 1.5 - wave * .12) * (.6 + Math.random() * .8);
+        const columns = [...new Set(foes.map((f) => f.column))];
+        const column = columns[Math.floor(Math.random() * columns.length)];
+        const shooter = foes.filter((f) => f.column === column).sort((a, b) => b.y - a.y)[0];
+        bombs.push({ x: shooter.x + FOE.width / 2 - 2, y: shooter.y + FOE.height, width: 4, height: 9 });
+      }
+
+      function update(seconds) {
+        for (const star of stars) star.y = (star.y + star.speed * seconds) % height;
+
+        for (const spark of sparks) {
+          spark.x += spark.vx * seconds;
+          spark.y += spark.vy * seconds;
+          spark.life -= seconds;
+        }
+        sparks = sparks.filter((s) => s.life > 0);
+
+        moveShip(shipX + (game.keys.right - game.keys.left) * SHIP.keySpeed * seconds);
+        safeTimer = Math.max(0, safeTimer - seconds);
+
+        if (bannerTimer > 0) {
+          bannerTimer -= seconds;
+          return;
+        }
+
+        // Your ship fires by itself.
+        fireTimer -= seconds;
+        if (fireTimer <= 0) {
+          fireTimer = FIRE_EVERY;
+          shots.push({ x: shipX + SHIP.width / 2 - 1.5, y: SHIP.y - 10, width: 3, height: 10 });
+          game.sound("shoot");
+        }
+
+        moveFoes(seconds);
+        dropBomb(seconds);
+
+        for (const shot of shots) {
+          shot.y -= SHOT_SPEED * seconds;
+          const foe = foes.find((f) => overlap(shot, f.x, f.y, FOE.width, FOE.height));
+          if (!foe) continue;
+          shot.y = -100;      // the shot is used up
+          foe.hits -= 1;
+          if (foe.hits > 0) {
+            game.sound("bounce");
+            continue;
+          }
+          foes.splice(foes.indexOf(foe), 1);
+          explode(foe.x + FOE.width / 2, foe.y + FOE.height / 2, FOE_ART[foe.kind].color);
+          game.addScore(foe.points);
+          if (!foes.length) break;
+        }
+        shots = shots.filter((s) => s.y > -s.height);
+
+        if (!foes.length) {
+          game.addScore(wave * 50);   // wave bonus
+          wave += 1;
+          game.sound("level");
+          spawnWave();
+          return;
+        }
+
+        const bombSpeed = Math.min(140 + wave * 15, 280);
+        for (const bomb of bombs) bomb.y += bombSpeed * seconds;
+        bombs = bombs.filter((b) => b.y < height);
+
+        // Game over if the invaders reach your ship's row.
+        if (foes.some((f) => f.y + FOE.height >= SHIP.y)) {
+          lives = 0;
+          explode(shipX + SHIP.width / 2, SHIP.y + SHIP.height / 2, "#00f0ff");
+          game.end(false);
+          return;
+        }
+
+        // A slightly smaller hit box than the picture feels fairer.
+        const hit = bombs.some((b) => overlap(b, shipX + 4, SHIP.y + 4, SHIP.width - 8, SHIP.height - 6));
+        if (hit && safeTimer === 0) loseLife();
+      }
+
+      function draw(ctx, time) {
+        ctx.fillStyle = "rgba(232, 230, 255, .35)";
+        for (const star of stars) ctx.fillRect(star.x, star.y, 1.5, 1.5);
+
+        const step = Math.floor(time / 500) % 2;
+        for (const foe of foes) {
+          const set = foe.hits > 1 ? drawArmored : drawFoe;
+          set[foe.kind][step](ctx, foe.x, foe.y);
+        }
+
+        ctx.fillStyle = "#00f0ff";
+        for (const shot of shots) ctx.fillRect(shot.x, shot.y, shot.width, shot.height);
+        ctx.fillStyle = "#ff5a36";
+        for (const bomb of bombs) ctx.fillRect(bomb.x, bomb.y, bomb.width, bomb.height);
+
+        for (const spark of sparks) {
+          ctx.fillStyle = spark.color;
+          ctx.fillRect(spark.x - 1.5, spark.y - 1.5, 3, 3);
+        }
+
+        // The ship blinks while it is safe, and is gone after the last life.
+        const blinkedOff = safeTimer > 0 && Math.floor(safeTimer * 10) % 2 === 0;
+        if (lives > 0 && !blinkedOff) drawShip(ctx, shipX, SHIP.y);
+
+        for (let i = 0; i < lives; i++) drawSpare(ctx, 10 + i * 18, height - 14);
+
+        if (bannerTimer > 0) Arcade.label(ctx, "WAVE " + wave, width / 2, 370, "#39ff14", 16);
+      }
+
+      return {
+        reset,
+        update,
+        draw,
+        action: () => false,    // nothing to trigger: Space pauses instead
+        moveTo: (x) => moveShip(x - SHIP.width / 2),
+        dragBy: (dx) => moveShip(shipX + dx),
+      };
+    },
+  });
+  </script>
+</body>
+</html>
