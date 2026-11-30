@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07060f">
+<meta name="description" content="A retro neon Snake game. Arrow keys on desktop, swipe on phones.">
+<title>Neon Snake</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' fill='%2307060f'/><path d='M1 5h4V2h2v5H1z' fill='%2339ff14'/><rect x='1' y='1' width='2' height='2' fill='%23ff2bd6'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #07060f;
+    --panel: #0d0b1d;
+    --green: #39ff14;
+    --pink: #ff2bd6;
+    --cyan: #00f0ff;
+    --yellow: #ffe600;
+    --text: #e8e6ff;
+    /* Board size: fits the width, and leaves room for the title, scores and buttons. */
+    --board: max(200px, min(100vw - 32px, 100vh - 260px, 560px));
+  }
+  @supports (height: 100dvh) {
+    :root { --board: max(200px, min(100vw - 32px, 100dvh - 260px, 560px)); }
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Press Start 2P", ui-monospace, "Courier New", monospace;
+    overscroll-behavior: none;
+  }
+
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 12px 16px;
+    /* Lets swipes steer the snake instead of scrolling or zooming the page. */
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* CRT scanlines */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, .18) 2px 4px);
+    z-index: 10;
+  }
+
+  h1 {
+    font-size: clamp(22px, 7vw, 38px);
+    font-weight: 400;
+    color: var(--pink);
+    text-shadow: 0 0 6px var(--pink), 0 0 18px var(--pink), 3px 3px 0 #3a0b57;
+    letter-spacing: 2px;
+  }
+
+  .hud {
+    width: var(--board);
+    display: flex;
+    justify-content: space-between;
+    font-size: clamp(9px, 2.8vw, 13px);
+    line-height: 1.8;
+  }
+  .hud div:last-child { text-align: right; }
+  .hud span { display: block; }
+  .score { color: var(--cyan); text-shadow: 0 0 8px var(--cyan); }
+  .best  { color: var(--yellow); text-shadow: 0 0 8px var(--yellow); }
+
+  .board {
+    position: relative;
+    width: var(--board);
+    aspect-ratio: 1;
+    background: var(--panel);
+    box-shadow: 0 0 0 2px var(--cyan), 0 0 14px var(--cyan), 0 0 38px rgba(0, 240, 255, .35);
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 12px;
+    text-align: center;
+    background: rgba(7, 6, 15, .86);
+    cursor: pointer;
+  }
+  .overlay[hidden] { display: none; }
+  .overlay h2 {
+    font-size: clamp(16px, 5vw, 28px);
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--green);
+    text-shadow: 0 0 8px var(--green), 0 0 20px var(--green);
+  }
+  .overlay.over h2 { color: var(--pink); text-shadow: 0 0 8px var(--pink), 0 0 20px var(--pink); }
+  .overlay p { font-size: clamp(8px, 2.5vw, 12px); line-height: 2; }
+  .prompt { color: var(--yellow); animation: blink 1.1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: .15; } }
+  @media (prefers-reduced-motion: reduce) { .prompt { animation: none; } }
+
+  .controls {
+    width: var(--board);
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  button {
+    font: inherit;
+    font-size: 10px;
+    color: var(--cyan);
+    background: transparent;
+    border: 2px solid var(--cyan);
+    padding: 12px 4px;
+    flex: 0 1 160px;
+    cursor: pointer;
+    box-shadow: 0 0 10px rgba(0, 240, 255, .5);
+    touch-action: manipulation;
+  }
+  button:hover, button:focus-visible { background: var(--cyan); color: var(--bg); outline: none; }
+  button:disabled { opacity: .35; cursor: default; background: transparent; color: var(--cyan); }
+
+  .help { font-size: 8px; line-height: 2; text-align: center; color: #8a86b8; }
+  .touch-help { display: none; }
+  @media (pointer: coarse) {
+    .key-help { display: none; }
+    .touch-help { display: inline; }
+  }
+
+  /* Phones held sideways: board on the left, everything else beside it. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    :root { --board: calc(100vh - 24px); }
+    @supports (height: 100dvh) {
+      :root { --board: calc(100dvh - 24px); }
+    }
+    body {
+      display: grid;
+      grid-template-columns: var(--board) minmax(0, 220px);
+      grid-template-areas:
+        "board title"
+        "board hud"
+        "board controls"
+        "board help";
+      justify-content: center;
+      align-content: center;
+      justify-items: center;
+      column-gap: 20px;
+      row-gap: 0;
+    }
+    h1 { grid-area: title; font-size: 26px; }
+    .hud { grid-area: hud; width: 100%; flex-direction: column; align-items: center; gap: 8px; font-size: 11px; }
+    .hud div, .hud div:last-child { text-align: center; }
+    .board { grid-area: board; }
+    .controls { grid-area: controls; width: 100%; flex-direction: column; align-items: center; gap: 10px; }
+    button { flex: none; width: 160px; }
+    .help { grid-area: help; }
+  }
+</style>
+</head>
+<body>
+  <h1>SNAKE</h1>
+
+  <div class="hud">
+    <div class="score">SCORE<span id="score">0000</span></div>
+    <div class="best">HIGH SCORE<span id="best">0000</span></div>
+  </div>
+
+  <main class="board">
+    <canvas id="game" aria-label="Snake game board"></canvas>
+    <div class="overlay" id="overlay" aria-live="polite">
+      <h2 id="title">READY?</h2>
+      <p id="message"></p>
+      <p class="prompt">
+        <span class="key-help">PRESS SPACE</span>
+        <span class="touch-help">TAP OR SWIPE</span>
+      </p>
+    </div>
+  </main>
+
+  <div class="controls">
+    <button id="pause" type="button" disabled>PAUSE</button>
+    <button id="sound" type="button">SOUND: ON</button>
+  </div>
+
+  <p class="help">
+    <span class="key-help">ARROWS / WASD: MOVE<br>SPACE: PAUSE &nbsp; M: SOUND</span>
+    <span class="touch-help">SWIPE ANYWHERE TO TURN</span>
+  </p>
+
+<script>
+(() => {
+  "use strict";
+
+  const GRID = 20;              // cells per side
+  const START_DELAY = 140;      // ms per step at score 0
+  const MIN_DELAY = 65;         // fastest speed
+  const SPEED_UP = 3;           // ms faster per food eaten
+  const POINTS = 10;
+  const SWIPE_DISTANCE = 24;    // px a finger must travel to count as a swipe
+  const RESTART_LOCK = 600;     // ms after game over before input restarts
+  const STORAGE_KEY = "neon-snake-high-score";
+  const MUTE_KEY = "neon-snake-muted";
+
+  const DIRS = {
+    up:    { x: 0,  y: -1 },
+    down:  { x: 0,  y: 1 },
+    left:  { x: -1, y: 0 },
+    right: { x: 1,  y: 0 },
+  };
+  const KEYS = {
+    ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+    KeyW: "up", KeyS: "down", KeyA: "left", KeyD: "right",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("game");
+  const ctx = canvas.getContext("2d");
+  const overlay = $("overlay");
+  const pauseButton = $("pause");
+  const soundButton = $("sound");
+
+  let snake, dir, turns, food, score, delay;
+  let state = "ready";          // ready | playing | paused | over
+  let best = loadBest();
+  let lastTime = 0;
+  let elapsed = 0;
+  let overAt = 0;
+  let beatBest = false;         // set when this round passes the old high score
+
+  // Storage can be blocked (private mode, strict settings), so never let it break the game.
+  function loadBest() {
+    try { return Number(localStorage.getItem(STORAGE_KEY)) || 0; }
+    catch { return 0; }
+  }
+  function saveBest() {
+    try { localStorage.setItem(STORAGE_KEY, String(best)); }
+    catch { /* high score just won't persist */ }
+  }
+
+  // ---- Sound ----
+  // Every effect is synthesized with the Web Audio API, so there are no audio files.
+  let audio = null;
+  let muted = false;
+  try { muted = localStorage.getItem(MUTE_KEY) === "1"; }
+  catch { /* default to sound on */ }
+
+  // Browsers only allow audio to start from a key press, click or tap.
+  function unlockAudio() {
+    const AudioEngine = window.AudioContext || window.webkitAudioContext;
+    if (muted || !AudioEngine) return;
+    if (!audio) audio = new AudioEngine();
+    if (audio.state !== "running") audio.resume().catch(() => {});
+  }
+
+  // One beep that slides between two pitches. Times are in seconds.
+  function tone(from, to, length, delay = 0, type = "square", volume = .07) {
+    if (muted || !audio) return;
+    const start = audio.currentTime + delay;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, start);
+    osc.frequency.exponentialRampToValueAtTime(to, start + length);
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(.001, start + length);
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.start(start);
+    osc.stop(start + length);
+  }
+
+  function melody(notes, spacing, type) {
+    notes.forEach((note, i) => tone(note, note, spacing * 1.4, i * spacing, type));
+  }
+
+  const sfx = {
+    start:  () => melody([330, 440, 660], .07),
+    turn:   () => tone(220, 300, .04, 0, "triangle", .08),
+    eat:    () => tone(520, 1040, .1),
+    pause:  () => tone(440, 220, .12),
+    crash:  () => melody([392, 311, 262, 196], .13, "sawtooth"),
+    record: () => melody([523, 659, 784, 1047, 784, 1047], .1),
+  };
+
+  function showSound() {
+    soundButton.textContent = muted ? "SOUND: OFF" : "SOUND: ON";
+  }
+
+  function toggleSound() {
+    muted = !muted;
+    try { localStorage.setItem(MUTE_KEY, muted ? "1" : "0"); }
+    catch { /* setting just won't persist */ }
+    showSound();
+    unlockAudio();
+    sfx.eat(); // confirms sound is back on (silent when muted)
+  }
+
+  function reset() {
+    const mid = Math.floor(GRID / 2);
+    snake = [{ x: 6, y: mid }, { x: 5, y: mid }, { x: 4, y: mid }];
+    dir = DIRS.right;
+    turns = [];
+    score = 0;
+    delay = START_DELAY;
+    elapsed = 0;
+    beatBest = false;
+    food = placeFood();
+    updateScores();
+  }
+
+  function placeFood() {
+    const taken = new Set(snake.map((p) => p.x + "," + p.y));
+    const free = [];
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        if (!taken.has(x + "," + y)) free.push({ x, y });
+      }
+    }
+    return free.length ? free[Math.floor(Math.random() * free.length)] : null;
+  }
+
+  function updateScores() {
+    $("score").textContent = String(score).padStart(4, "0");
+    $("best").textContent = String(best).padStart(4, "0");
+  }
+
+  function showOverlay(title, message) {
+    $("title").textContent = title;
+    $("message").textContent = message;
+    overlay.classList.toggle("over", state === "over");
+    overlay.hidden = false;
+  }
+
+  function play() {
+    if (state === "playing") return;
+    if (state === "over") {
+      if (performance.now() - overAt < RESTART_LOCK) return;
+      reset();
+    }
+    state = "playing";
+    overlay.hidden = true;
+    pauseButton.disabled = false;
+    pauseButton.textContent = "PAUSE";
+    sfx.start();
+  }
+
+  function pause() {
+    if (state !== "playing") return;
+    state = "paused";
+    pauseButton.textContent = "RESUME";
+    showOverlay("PAUSED", "");
+  }
+
+  function togglePause() {
+    if (state !== "playing") {
+      play();
+      return;
+    }
+    pause();
+    sfx.pause();
+  }
+
+  function endGame(won, newBest) {
+    state = "over";
+    overAt = performance.now();
+    pauseButton.disabled = true;
+    pauseButton.textContent = "PAUSE";
+    showOverlay(
+      won ? "YOU WIN!" : "GAME OVER",
+      (newBest ? "NEW HIGH SCORE: " : "SCORE: ") + score
+    );
+    if (won || newBest) sfx.record();
+    else sfx.crash();
+    if (navigator.vibrate) navigator.vibrate(120);
+  }
+
+  function turn(name) {
+    if (state !== "playing") {
+      play();
+      if (state !== "playing") return;
+    }
+    const next = DIRS[name];
+    // Compare with the last queued turn so two quick presses can't reverse the snake into itself.
+    const last = turns.length ? turns[turns.length - 1] : dir;
+    const sameAxis = (next.x === 0) === (last.x === 0);
+    if (!sameAxis && turns.length < 3) {
+      turns.push(next);
+      sfx.turn();
+    }
+  }
+
+  function step() {
+    if (turns.length) dir = turns.shift();
+    const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+    const eating = food && head.x === food.x && head.y === food.y;
+    // The tail moves out of the way on this step unless the snake is growing.
+    const body = eating ? snake : snake.slice(0, -1);
+    const hitWall = head.x < 0 || head.y < 0 || head.x >= GRID || head.y >= GRID;
+
+    if (hitWall || body.some((p) => p.x === head.x && p.y === head.y)) {
+      endGame(false, beatBest);
+      return;
+    }
+
+    snake.unshift(head);
+    if (!eating) {
+      snake.pop();
+      return;
+    }
+
+    score += POINTS;
+    delay = Math.max(MIN_DELAY, delay - SPEED_UP);
+    if (score > best) {
+      best = score;
+      beatBest = true;
+      saveBest();
+    }
+    updateScores();
+    food = placeFood();
+    if (!food) endGame(true, beatBest);
+    else sfx.eat();
+  }
+
+  function resize() {
+    const ratio = window.devicePixelRatio || 1;
+    const size = Math.round(canvas.clientWidth * ratio);
+    if (size && canvas.width !== size) canvas.width = canvas.height = size;
+  }
+
+  function block(x, y, cell, inset, color, glow) {
+    const pad = Math.max(1, cell * inset);
+    ctx.shadowColor = color;
+    ctx.shadowBlur = cell * glow;
+    ctx.fillStyle = color;
+    ctx.fillRect(x * cell + pad, y * cell + pad, cell - pad * 2, cell - pad * 2);
+  }
+
+  function draw(time) {
+    const size = canvas.width;
+    const cell = size / GRID;
+
+    ctx.shadowBlur = 0;
+    ctx.clearRect(0, 0, size, size);
+
+    ctx.strokeStyle = "rgba(120, 90, 255, .13)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < GRID; i++) {
+      const p = Math.round(i * cell) + .5;
+      ctx.moveTo(p, 0); ctx.lineTo(p, size);
+      ctx.moveTo(0, p); ctx.lineTo(size, p);
+    }
+    ctx.stroke();
+
+    if (food) {
+      const pulse = (Math.sin(time / 160) + 1) / 2;
+      block(food.x, food.y, cell, .12 + pulse * .08, "#ff2bd6", .6 + pulse * .8);
+    }
+
+    // Tail first so the head is drawn on top.
+    for (let i = snake.length - 1; i >= 0; i--) {
+      const color = i === 0 ? "#d6ffcc" : i % 2 ? "#39ff14" : "#22d60a";
+      block(snake[i].x, snake[i].y, cell, .08, color, i === 0 ? .9 : .45);
+    }
+
+    // Eyes
+    const head = snake[0];
+    const cx = (head.x + .5) * cell;
+    const cy = (head.y + .5) * cell;
+    const eye = cell * .16;
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#07060f";
+    for (const side of [-1, 1]) {
+      const ex = cx + dir.x * cell * .18 + dir.y * side * cell * .2;
+      const ey = cy + dir.y * cell * .18 + dir.x * side * cell * .2;
+      ctx.fillRect(ex - eye / 2, ey - eye / 2, eye, eye);
+    }
+  }
+
+  function frame(time) {
+    // Cap the gap so a stalled tab doesn't jump the snake forward.
+    const gap = Math.min(time - lastTime, 100);
+    lastTime = time;
+    if (state === "playing") {
+      elapsed += gap;
+      while (state === "playing" && elapsed >= delay) {
+        elapsed -= delay;
+        step();
+      }
+    }
+    draw(time);
+    requestAnimationFrame(frame);
+  }
+
+  // Capture phase: audio is unlocked before the game handles the same input.
+  for (const type of ["keydown", "mousedown", "pointerup", "touchend"]) {
+    document.addEventListener(type, unlockAudio, true);
+  }
+
+  // ---- Keyboard ----
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (KEYS[e.code]) {
+      e.preventDefault();
+      if (state === "over" && e.repeat) return;
+      turn(KEYS[e.code]);
+    } else if (e.code === "Space" || e.code === "Enter" || e.code === "KeyP" || e.code === "Escape") {
+      // A focused button already handles Space and Enter by itself.
+      if (e.target.tagName === "BUTTON" && (e.code === "Space" || e.code === "Enter")) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      // Escape only pauses; the other keys also start and resume.
+      if (e.code !== "Escape" || state === "playing") togglePause();
+    } else if (e.code === "KeyM" && !e.repeat) {
+      toggleSound();
+    }
+  });
+
+  // ---- Swipe and tap ----
+  let touch = null;
+
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0 || e.target.closest("button")) return;
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, swiped: false };
+  });
+
+  document.addEventListener("pointermove", (e) => {
+    if (!touch || e.pointerId !== touch.id) return;
+    const dx = e.clientX - touch.x;
+    const dy = e.clientY - touch.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_DISTANCE) return;
+    turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+    // Restart measuring here, so one continuous drag can make several turns.
+    touch.x = e.clientX;
+    touch.y = e.clientY;
+    touch.swiped = true;
+  });
+
+  document.addEventListener("pointerup", (e) => {
+    if (!touch || e.pointerId !== touch.id) return;
+    // A tap on the overlay starts, resumes or restarts the game.
+    if (!touch.swiped && overlay.contains(e.target)) play();
+    touch = null;
+  });
+
+  document.addEventListener("pointercancel", () => { touch = null; });
+
+  pauseButton.addEventListener("click", () => {
+    togglePause();
+    pauseButton.blur();
+  });
+
+  soundButton.addEventListener("click", () => {
+    toggleSound();
+    soundButton.blur();
+  });
+
+  // Pause automatically when the player switches tabs or apps.
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+  window.addEventListener("blur", pause);
+
+  new ResizeObserver(resize).observe(canvas);
+  window.addEventListener("resize", resize);
+
+  showSound();
+  reset();
+  resize();
+  showOverlay("READY?", "EAT THE PINK BLOCKS");
+  requestAnimationFrame((time) => { lastTime = time; frame(time); });
+})();
+</script>
+</body>
+</html>
