@@ -1,0 +1,313 @@
+/* ==========================================================================
+   GTA Fadi: shared styles for the home and About pages.
+   (Each game keeps its own styles inside its folder.)
+
+   1. Design tokens   4. Header        7. Game cards
+   2. Base            5. Buttons       8. About page
+   3. Layout          6. Hero          9. Footer, effects, small screens
+   ========================================================================== */
+
+/* 1. Design tokens -------------------------------------------------------- */
+:root {
+  /* Brand colors: one main color and one accent. Change them here. */
+  --main: #00f0ff;          /* neon cyan: links, buttons, borders */
+  --accent: #ff2bd6;        /* neon magenta: highlights and badges */
+  --main-glow: rgba(0, 240, 255, .35);
+  --accent-glow: rgba(255, 43, 214, .35);
+
+  /* Neutrals */
+  --bg: #07060f;
+  --surface: #0f0d22;
+  --line: #262247;
+  --text: #e8e6ff;
+  --muted: #a5a1cc;
+
+  /* Type */
+  --font-heading: "Press Start 2P", ui-monospace, "Courier New", monospace;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --radius: 8px;
+}
+
+/* 2. Base ----------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; padding: 0; }
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: dark;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;       /* keeps the footer at the bottom on short pages */
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
+/* The pixel font is for headings only. */
+h1, h2, h3 {
+  font-family: var(--font-heading);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+a { color: var(--main); text-underline-offset: 3px; }
+a:hover { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+svg { display: block; }
+
+/* 3. Layout --------------------------------------------------------------- */
+.container {
+  width: min(1080px, 100% - 32px);
+  margin-inline: auto;
+}
+
+main { flex: 1; }
+
+.section { padding-block: 56px; }
+
+.section-title {
+  font-size: clamp(1.1rem, 4vw, 1.5rem);
+  color: var(--text);
+  text-shadow: 0 0 12px var(--main-glow);
+  margin-bottom: 12px;
+}
+
+.section-intro { color: var(--muted); margin-bottom: 32px; }
+
+/* 4. Header --------------------------------------------------------------- */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(7, 6, 15, .92);
+  border-bottom: 1px solid var(--line);
+}
+
+.header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 64px;
+  padding-block: 8px;
+}
+
+.logo {
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--main);
+  text-shadow: 0 0 10px var(--main-glow);
+}
+.logo span { color: var(--accent); text-shadow: 0 0 10px var(--accent-glow); }
+
+.site-nav ul {
+  display: flex;
+  gap: 4px;
+  list-style: none;
+}
+
+.site-nav a {
+  display: block;
+  padding: 10px 12px;         /* comfortable tap target */
+  color: var(--muted);
+  font-weight: 600;
+  font-size: .95rem;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  transition: color .2s, border-color .2s;
+}
+.site-nav a:hover { color: var(--text); border-bottom-color: var(--accent); }
+.site-nav a[aria-current="page"] { color: var(--main); border-bottom-color: var(--main); }
+
+/* 5. Buttons -------------------------------------------------------------- */
+.button {
+  display: inline-block;
+  padding: 14px 32px;
+  background: var(--main);
+  color: var(--bg);
+  border: 2px solid var(--main);
+  border-radius: var(--radius);
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  box-shadow: 0 0 18px var(--main-glow);
+  transition: transform .2s, box-shadow .2s, background-color .2s, border-color .2s;
+}
+.button:hover {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 26px var(--accent-glow);
+  transform: translateY(-2px);
+}
+
+/* 6. Hero ----------------------------------------------------------------- */
+.hero {
+  padding-block: clamp(64px, 12vw, 128px);
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+  background: radial-gradient(ellipse at 50% 0%, rgba(0, 240, 255, .12), transparent 65%);
+}
+
+.hero h1 {
+  font-size: clamp(1.75rem, 8vw, 4rem);
+  text-transform: uppercase;
+  text-shadow: 0 0 14px var(--main), 4px 4px 0 var(--accent);
+  margin-bottom: 24px;
+}
+
+.tagline {
+  max-width: 34rem;
+  margin: 0 auto 32px;
+  color: var(--muted);
+  font-size: clamp(1rem, 2.5vw, 1.2rem);
+}
+
+/* 7. Game cards ----------------------------------------------------------- */
+/* Leaves room for the sticky header when jumping to the games. */
+#games { scroll-margin-top: 64px; }
+
+.game-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 24px;
+  list-style: none;
+}
+
+.card {
+  position: relative;           /* anchors the full-card link */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition: transform .25s, border-color .25s, box-shadow .25s;
+}
+.card:hover { transform: translateY(-4px); }
+
+.card--live:hover,
+.card--live:focus-within {
+  border-color: var(--main);
+  box-shadow: 0 0 24px var(--main-glow);
+}
+.card--soon { border-style: dashed; }
+.card--soon:hover { border-color: var(--accent); }
+
+.card-art {
+  padding: 24px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.card-art svg {
+  width: 100%;
+  height: auto;
+  shape-rendering: crispEdges;  /* sharp pixel edges */
+  transition: transform .25s;
+}
+.card:hover .card-art svg { transform: scale(1.06); }
+.card--soon .card-art svg { opacity: .55; }
+
+/* Colors used inside the pixel art */
+.px-main { fill: var(--main); }
+.px-accent { fill: var(--accent); }
+.px-dim { fill: var(--muted); }
+
+.card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px;
+}
+.card-body h3 { font-size: 1rem; }
+.card-body p { color: var(--muted); font-size: .95rem; }
+
+.badge {
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.badge--live { color: var(--main); }
+.badge--soon { color: var(--accent); }
+
+.card-link {
+  margin-top: auto;             /* sits at the bottom of the card */
+  font-weight: 700;
+  text-decoration: none;
+}
+/* Stretch the link over the card so the whole card is clickable. */
+.card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* 8. About page ----------------------------------------------------------- */
+.prose { max-width: 44rem; }
+.prose h1 {
+  font-size: clamp(1.4rem, 6vw, 2.25rem);
+  text-shadow: 0 0 14px var(--main), 3px 3px 0 var(--accent);
+  margin-bottom: 24px;
+}
+.prose h2 { font-size: 1rem; color: var(--main); margin: 40px 0 16px; }
+.prose p { margin-bottom: 16px; color: var(--muted); }
+.prose ul { margin: 0 0 24px 1.25rem; color: var(--muted); }
+.prose li::marker { color: var(--accent); }
+.prose strong { color: var(--text); }
+
+/* 9. Footer, effects, small screens --------------------------------------- */
+.site-footer {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .9rem;
+}
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-block: 24px;
+}
+
+/* Subtle CRT scanlines over the whole page. Clicks pass straight through. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, .12) 2px 4px);
+}
+
+@media (max-width: 480px) {
+  .header-inner { justify-content: center; }
+  .section { padding-block: 40px; }
+  .button { width: 100%; max-width: 280px; }
+  .footer-inner { justify-content: center; text-align: center; }
+}
+
+/* Respect the "reduce motion" system setting. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; }
+  .card:hover, .card:hover .card-art svg, .button:hover { transform: none; }
+}
