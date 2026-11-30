@@ -197,15 +197,12 @@ main { flex: 1; }
   border-radius: var(--radius);
   transition: transform .25s, border-color .25s, box-shadow .25s;
 }
-.card:hover { transform: translateY(-4px); }
-
-.card--live:hover,
-.card--live:focus-within {
+.card:hover,
+.card:focus-within {
   border-color: var(--main);
   box-shadow: 0 0 24px var(--main-glow);
 }
-.card--soon { border-style: dashed; }
-.card--soon:hover { border-color: var(--accent); }
+.card:hover { transform: translateY(-4px); }
 
 .card-art {
   padding: 24px;
@@ -219,7 +216,6 @@ main { flex: 1; }
   transition: transform .25s;
 }
 .card:hover .card-art svg { transform: scale(1.06); }
-.card--soon .card-art svg { opacity: .55; }
 
 /* Colors used inside the pixel art */
 .px-main { fill: var(--main); }
@@ -239,6 +235,7 @@ main { flex: 1; }
 
 .badge {
   padding: 2px 10px;
+  color: var(--main);
   border: 1px solid currentColor;
   border-radius: 999px;
   font-size: .72rem;
@@ -246,8 +243,6 @@ main { flex: 1; }
   letter-spacing: .08em;
   text-transform: uppercase;
 }
-.badge--live { color: var(--main); }
-.badge--soon { color: var(--accent); }
 
 .card-link {
   margin-top: auto;             /* sits at the bottom of the card */
